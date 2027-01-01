@@ -168,7 +168,9 @@ export default function App() {
   const [renameBankName, setRenameBankName] = useState('');
   const [qModalOpen, setQModalOpen] = useState(false);
   const [qModalMode, setQModalMode] = useState('bulk');
-  const [singleQ, setSingleQ] = useState({ text: '', opt0: '', opt1: '', opt2: '', opt3: '', answer: [0] });
+  const [singleQ, setSingleQ] = useState({ text: '', options: ['', '', '', ''], answer: [0] });
+  const [selectedQIds, setSelectedQIds] = useState([]);
+  const [editingQId, setEditingQId] = useState(null);
   const [bulkText, setBulkText] = useState('');
   const [resultSearch, setResultSearch] = useState('');
   const [studentSearch, setStudentSearch] = useState('');
@@ -551,26 +553,72 @@ export default function App() {
     showToast('Question bank deleted.', 'info');
   };
 
+  const openNewSingleQ = () => {
+    setEditingQId(null);
+    setSingleQ({ text: '', options: ['', '', '', ''], answer: [0] });
+    setQModalMode('single');
+    setQModalOpen(true);
+  };
+
+  const startEditQ = (q) => {
+    setEditingQId(q.id);
+    setSingleQ({
+      text: q.text || '',
+      options: Array.isArray(q.options) && q.options.length ? [...q.options] : ['', '', '', ''],
+      answer: Array.isArray(q.answer) && q.answer.length ? [...q.answer] : [0],
+    });
+    setQModalMode('single');
+    setQModalOpen(true);
+  };
+
+  const toggleSelectQ = (id) => {
+    setSelectedQIds((prev) => (prev.includes(id) ? prev.filter((x) => x !== id) : [...prev, id]));
+  };
+
+  const handleBulkDeleteQ = async () => {
+    if (!selectedQIds.length) return;
+    await adminCall(
+      { do: 'delete', exam: adminData.exam, bank: adminData.bank, ids: selectedQIds },
+      `Deleting ${selectedQIds.length} question(s)...`
+    );
+    setSelectedQIds([]);
+    showToast('Selected questions deleted.', 'success');
+  };
+
   const handleAddSingleQ = async (e) => {
     e.preventDefault();
-    const opts = [singleQ.opt0, singleQ.opt1, singleQ.opt2, singleQ.opt3].map((s) => s.trim()).filter(Boolean);
-    if (!singleQ.text.trim() || opts.length < 2) {
+    const cleaned = [];
+    const ansRemap = [];
+    singleQ.options.forEach((raw, oldIdx) => {
+      const trimmed = String(raw || '').trim();
+      if (trimmed) {
+        if (singleQ.answer.includes(oldIdx)) ansRemap.push(cleaned.length);
+        cleaned.push(trimmed);
+      }
+    });
+    if (!singleQ.text.trim() || cleaned.length < 2) {
       showToast('Enter question text and at least 2 options.', 'warning');
       return;
     }
-    const validAns = singleQ.answer.filter((i) => i < opts.length);
+    const payloadQ = {
+      ...(editingQId ? { id: editingQId } : {}),
+      text: singleQ.text.trim(),
+      options: cleaned,
+      answer: ansRemap.length ? ansRemap : [0],
+    };
     await adminCall(
       {
         do: 'add',
         exam: adminData.exam,
         bank: adminData.bank,
-        questions: [{ text: singleQ.text.trim(), options: opts, answer: validAns.length ? validAns : [0] }],
+        questions: [payloadQ],
       },
-      'Saving question...'
+      editingQId ? 'Updating question...' : 'Saving question...'
     );
-    setSingleQ({ text: '', opt0: '', opt1: '', opt2: '', opt3: '', answer: [0] });
+    setSingleQ({ text: '', options: ['', '', '', ''], answer: [0] });
+    setEditingQId(null);
     setQModalOpen(false);
-    showToast('Question added.', 'success');
+    showToast(editingQId ? 'Question updated!' : 'Question added.', 'success');
   };
 
   const handleBulkAdd = async (e) => {
@@ -1412,7 +1460,7 @@ export default function App() {
                       <button
                         key={b.id}
                         type="button"
-                        onClick={() => adminCall({ exam: adminData.exam, bank: b.id }, 'Loading bank...')}
+                        onClick={() => { setSelectedQIds([]); adminCall({ exam: adminData.exam, bank: b.id }, 'Loading bank...'); }}
                         className={`w-full text-left px-3 py-2 rounded-xl text-xs font-semibold flex justify-between ${adminData.bank === b.id ? 'bg-indigo-600 text-white' : t.navIdle}`}
                       >
                         <span className="truncate">{b.name}</span>
@@ -1437,20 +1485,70 @@ export default function App() {
                         <button type="button" onClick={handleDeleteBank} className="p-2 rounded-xl border border-rose-500/30 text-rose-500 hover:bg-rose-500/10" title="Delete bank"><Trash2 className="w-4 h-4" /></button>
                       </div>
                       <div className="flex gap-2">
-                        <button type="button" onClick={() => { setQModalMode('single'); setQModalOpen(true); }} className={`px-3.5 py-2 rounded-xl border text-xs font-semibold ${t.ghost}`}>+ Single Q</button>
-                        <button type="button" onClick={() => { setQModalMode('bulk'); setQModalOpen(true); }} className="px-3.5 py-2 rounded-xl bg-indigo-600 text-white text-xs font-semibold flex items-center gap-1.5"><ListPlus className="w-4 h-4" /> Bulk Import</button>
+                        <button type="button" onClick={openNewSingleQ} className={`px-3.5 py-2 rounded-xl border text-xs font-semibold ${t.ghost}`}>+ Single Q</button>
+                        <button type="button" onClick={() => { setEditingQId(null); setQModalMode('bulk'); setQModalOpen(true); }} className="px-3.5 py-2 rounded-xl bg-indigo-600 text-white text-xs font-semibold flex items-center gap-1.5"><ListPlus className="w-4 h-4" /> Bulk Import</button>
                       </div>
                     </div>
                   )}
 
+                  {adminData.questions.length > 0 && (
+                    <div className={`rounded-2xl border px-4 py-2.5 flex flex-wrap items-center justify-between gap-3 ${t.card}`}>
+                      <label className={`flex items-center gap-2.5 text-xs font-semibold cursor-pointer ${t.textBody}`}>
+                        <input
+                          type="checkbox"
+                          checked={adminData.questions.length > 0 && selectedQIds.length === adminData.questions.length}
+                          onChange={(e) =>
+                            setSelectedQIds(e.target.checked ? adminData.questions.map((q) => q.id) : [])
+                          }
+                          className="w-4 h-4 rounded text-indigo-600"
+                        />
+                        Select All ({selectedQIds.length} of {adminData.questions.length} selected)
+                      </label>
+                      {selectedQIds.length > 0 && (
+                        <button
+                          type="button"
+                          onClick={handleBulkDeleteQ}
+                          className="px-3.5 py-1.5 rounded-lg bg-rose-600 hover:bg-rose-700 text-white text-xs font-semibold flex items-center gap-1.5"
+                        >
+                          <Trash2 className="w-3.5 h-3.5" /> Delete Selected ({selectedQIds.length})
+                        </button>
+                      )}
+                    </div>
+                  )}
+
                   <div className="space-y-3">
-                    {adminData.questions.map((q, idx) => (
-                      <div key={q.id} className={`rounded-2xl border p-5 space-y-2.5 ${t.card}`}>
+                    {adminData.questions.map((q, idx) => {
+                      const isSel = selectedQIds.includes(q.id);
+                      return (
+                      <div key={q.id} className={`rounded-2xl border p-5 space-y-2.5 transition-colors ${t.card} ${isSel ? 'border-indigo-500/70 ring-1 ring-indigo-500/30' : ''}`}>
                         <div className="flex items-start justify-between gap-3">
-                          <p className={`font-semibold text-sm ${t.textMain}`}>{idx + 1}. {q.text}</p>
-                          <button type="button" onClick={() => adminCall({ do: 'delete', exam: adminData.exam, bank: adminData.bank, id: q.id }, 'Deleting...')} className={`p-1.5 rounded-lg ${t.navIdle} hover:text-rose-500`}>
-                            <Trash2 className="w-4 h-4" />
-                          </button>
+                          <label className="flex items-start gap-3 flex-1 cursor-pointer">
+                            <input
+                              type="checkbox"
+                              checked={isSel}
+                              onChange={() => toggleSelectQ(q.id)}
+                              className="mt-0.5 w-4 h-4 rounded text-indigo-600 shrink-0"
+                            />
+                            <p className={`font-semibold text-sm ${t.textMain}`}>{idx + 1}. {q.text}</p>
+                          </label>
+                          <div className="flex items-center gap-1 shrink-0">
+                            <button
+                              type="button"
+                              onClick={() => startEditQ(q)}
+                              className={`p-1.5 rounded-lg ${t.navIdle} hover:text-indigo-500`}
+                              title="Edit question & answers"
+                            >
+                              <Edit3 className="w-4 h-4" />
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => adminCall({ do: 'delete', exam: adminData.exam, bank: adminData.bank, id: q.id }, 'Deleting...')}
+                              className={`p-1.5 rounded-lg ${t.navIdle} hover:text-rose-500`}
+                              title="Delete question"
+                            >
+                              <Trash2 className="w-4 h-4" />
+                            </button>
+                          </div>
                         </div>
                         <div className="grid sm:grid-cols-2 gap-2">
                           {q.options.map((o, oi) => (
@@ -1460,7 +1558,8 @@ export default function App() {
                           ))}
                         </div>
                       </div>
-                    ))}
+                      );
+                    })}
                   </div>
                 </div>
               </div>
@@ -1652,8 +1751,8 @@ export default function App() {
         <div className="fixed inset-0 z-50 bg-slate-950/60 backdrop-blur-sm flex items-center justify-center p-4">
           <div className={`rounded-3xl border max-w-2xl w-full p-6 space-y-4 max-h-[90vh] overflow-y-auto ${t.card}`}>
             <div className="flex items-center justify-between">
-              <h3 className={`text-lg font-bold ${t.textMain}`}>Add Questions to Selected Bank</h3>
-              <button type="button" onClick={() => setQModalOpen(false)} className={`p-1.5 rounded-lg ${t.navIdle}`}><X className="w-5 h-5" /></button>
+              <h3 className={`text-lg font-bold ${t.textMain}`}>{editingQId ? 'Edit Question & Answers' : 'Add Questions to Selected Bank'}</h3>
+              <button type="button" onClick={() => { setEditingQId(null); setQModalOpen(false); }} className={`p-1.5 rounded-lg ${t.navIdle}`}><X className="w-5 h-5" /></button>
             </div>
             <div className={`grid grid-cols-2 p-1 rounded-xl border ${t.soft}`}>
               <button type="button" onClick={() => setQModalMode('single')} className={`py-2 rounded-lg text-xs font-semibold ${qModalMode === 'single' ? 'bg-indigo-600 text-white' : t.textBody}`}>Single Question</button>
@@ -1662,14 +1761,99 @@ export default function App() {
 
             {qModalMode === 'single' ? (
               <form onSubmit={handleAddSingleQ} className="space-y-3">
-                <textarea required rows={2} value={singleQ.text} onChange={(e) => setSingleQ((p) => ({ ...p, text: e.target.value }))} placeholder="Question text..." className={`w-full px-3.5 py-2 rounded-xl border text-sm ${t.input}`} />
-                {['opt0', 'opt1', 'opt2', 'opt3'].map((k, i) => (
-                  <div key={k} className="flex items-center gap-2">
-                    <input type="checkbox" checked={singleQ.answer.includes(i)} onChange={() => setSingleQ((p) => ({ ...p, answer: p.answer.includes(i) ? (p.answer.length > 1 ? p.answer.filter((x) => x !== i) : p.answer) : [...p.answer, i].sort() }))} className="w-4 h-4 rounded text-emerald-600" />
-                    <input required={i < 2} type="text" value={singleQ[k]} onChange={(e) => setSingleQ((p) => ({ ...p, [k]: e.target.value }))} placeholder={`Option ${getLetter(i)}`} className={`flex-1 px-3 py-1.5 rounded-xl border text-sm ${t.input}`} />
+                <div className="space-y-1">
+                  <label className={`text-xs font-semibold ${t.textBody}`}>Question Text</label>
+                  <textarea
+                    required
+                    rows={2}
+                    value={singleQ.text}
+                    onChange={(e) => setSingleQ((p) => ({ ...p, text: e.target.value }))}
+                    placeholder="Question text..."
+                    className={`w-full px-3.5 py-2 rounded-xl border text-sm ${t.input}`}
+                  />
+                </div>
+                <div className="space-y-2">
+                  <div className={`text-[11px] font-semibold ${t.textSub}`}>
+                    Options (check every correct answer — supports single or multiple)
                   </div>
-                ))}
-                <button type="submit" className="w-full py-2.5 rounded-xl bg-indigo-600 text-white text-sm font-semibold">Save Question</button>
+                  {singleQ.options.map((val, i) => (
+                    <div key={i} className="flex items-center gap-2">
+                      <input
+                        type="checkbox"
+                        checked={singleQ.answer.includes(i)}
+                        onChange={() =>
+                          setSingleQ((p) => {
+                            const exists = p.answer.includes(i);
+                            const next = exists
+                              ? p.answer.length > 1
+                                ? p.answer.filter((x) => x !== i)
+                                : p.answer
+                              : [...p.answer, i].sort((a, b) => a - b);
+                            return { ...p, answer: next };
+                          })
+                        }
+                        className="w-4 h-4 rounded text-emerald-600 shrink-0"
+                        title={`Mark Option ${getLetter(i)} as correct`}
+                      />
+                      <span className={`text-xs font-bold w-4 ${t.textSub}`}>{getLetter(i)}</span>
+                      <input
+                        required={i < 2}
+                        type="text"
+                        value={val}
+                        onChange={(e) =>
+                          setSingleQ((p) => {
+                            const nextOpts = [...p.options];
+                            nextOpts[i] = e.target.value;
+                            return { ...p, options: nextOpts };
+                          })
+                        }
+                        placeholder={`Option ${getLetter(i)}`}
+                        className={`flex-1 px-3 py-1.5 rounded-xl border text-sm ${t.input}`}
+                      />
+                      {singleQ.options.length > 2 && (
+                        <button
+                          type="button"
+                          onClick={() =>
+                            setSingleQ((p) => {
+                              const nextOpts = p.options.filter((_, idx) => idx !== i);
+                              const nextAns = p.answer
+                                .filter((idx) => idx !== i)
+                                .map((idx) => (idx > i ? idx - 1 : idx));
+                              return {
+                                ...p,
+                                options: nextOpts,
+                                answer: nextAns.length ? nextAns : [0],
+                              };
+                            })
+                          }
+                          className={`p-1.5 rounded-lg ${t.navIdle} hover:text-rose-500`}
+                          title="Remove option"
+                        >
+                          <X className="w-4 h-4" />
+                        </button>
+                      )}
+                    </div>
+                  ))}
+                  <button
+                    type="button"
+                    onClick={() => setSingleQ((p) => ({ ...p, options: [...p.options, ''] }))}
+                    className={`px-3 py-1.5 rounded-xl border text-xs font-semibold inline-flex items-center gap-1 ${t.ghost}`}
+                  >
+                    <Plus className="w-3.5 h-3.5" /> Add Option
+                  </button>
+                </div>
+                <div className="flex gap-2 pt-1">
+                  <button
+                    type="button"
+                    onClick={() => { setEditingQId(null); setQModalOpen(false); }}
+                    className={`flex-1 py-2.5 rounded-xl border text-sm font-semibold ${t.ghost}`}
+                  >
+                    Cancel
+                  </button>
+                  <button type="submit" className="flex-1 py-2.5 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white text-sm font-semibold">
+                    {editingQId ? 'Update Question' : 'Save Question'}
+                  </button>
+                </div>
               </form>
             ) : (
               <form onSubmit={handleBulkAdd} className="space-y-3">
