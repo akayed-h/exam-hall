@@ -178,7 +178,10 @@ const routes = {
       const item = { id: q.id || id(), text: q.text, options: q.options, answer }, i = k.questions.findIndex(x => x.id === item.id);
       i < 0 ? k.questions.push(item) : k.questions[i] = item;
     }
-    if (b.do === 'delete') k.questions = k.questions.filter(q => q.id !== b.id);
+    if (b.do === 'delete') {
+      const drop = new Set(Array.isArray(b.ids) ? b.ids : [b.id]);
+      k.questions = k.questions.filter(q => !drop.has(q.id));
+    }
     if (b.do === 'add' || b.do === 'delete') await put(c, 'bank', k.id, k);
     if (['new', 'archive', 'settings'].includes(b.do)) await put(c, 'exam', e.id, e);
     if (b.do === 'terminate') {
