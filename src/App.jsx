@@ -1470,7 +1470,24 @@ export default function App() {
             {adminTab === 'results' && (
               <div className="space-y-4">
                 <div className="flex flex-wrap items-center justify-between gap-3">
-                  <input type="text" value={resultSearch} onChange={(e) => setResultSearch(e.target.value)} placeholder="Search roll or name..." className={`px-3.5 py-2 rounded-xl border text-sm w-full max-w-xs ${t.input}`} />
+                  <div className="flex flex-wrap items-center gap-3 w-full sm:w-auto">
+                    <select
+                      value={adminData.exam}
+                      onChange={(e) => adminCall({ exam: e.target.value }, 'Loading exam results...')}
+                      className={`px-3.5 py-2 rounded-xl border text-sm font-semibold ${t.input}`}
+                    >
+                      {adminData.exams.map((ex) => (
+                        <option key={ex.id} value={ex.id}>{ex.title}</option>
+                      ))}
+                    </select>
+                    <input
+                      type="text"
+                      value={resultSearch}
+                      onChange={(e) => setResultSearch(e.target.value)}
+                      placeholder="Search roll or name..."
+                      className={`px-3.5 py-2 rounded-xl border text-sm w-full sm:w-56 ${t.input}`}
+                    />
+                  </div>
                   <button type="button" onClick={handleExportResultsCSV} className={`px-4 py-2 rounded-xl border text-xs font-semibold flex items-center gap-1.5 ${t.ghost}`}>
                     <Download className="w-4 h-4" /> Export CSV
                   </button>
