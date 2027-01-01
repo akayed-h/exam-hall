@@ -1,7 +1,5 @@
 {
-  {
-  "type": "commonjs"
-  },
+  
   "name": "exam-hall",
   "private": true,
   "version": "1.0.0",
