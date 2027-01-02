@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "app.vercel.exam_hall_drab.twa",
+        "sha256_cert_fingerprints": ["B4:68:B1:5F:12:C6:B6:70:E0:12:B9:85:AC:8C:67:45:FC:48:74:59:B5:09:E5:80:B2:21:39:11:9E:E5:B5:FF"]
+      }
+    }]
