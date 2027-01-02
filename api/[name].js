@@ -120,9 +120,28 @@ const routes = {
         else if (!mastered.has(k)) wrongOrSkipped.add(k);
       });
     });
-    const mustInclude = source.filter(q => wrongOrSkipped.has(qkey(q)));
-    const freshPool = source.filter(q => !asked.has(qkey(q)));
-    const picked = [...shuffle(mustInclude), ...shuffle(freshPool)].slice(0, s.count);
+    const isMultiQ = q => (q.answer || []).length > 1;
+    const mustMulti = shuffle(source.filter(q => wrongOrSkipped.has(qkey(q)) && isMultiQ(q)));
+    const mustSingle = shuffle(source.filter(q => wrongOrSkipped.has(qkey(q)) && !isMultiQ(q)));
+    const freshMulti = shuffle(source.filter(q => !asked.has(qkey(q)) && isMultiQ(q)));
+    const freshSingle = shuffle(source.filter(q => !asked.has(qkey(q)) && !isMultiQ(q)));
+
+    // 50/50 split: half multi-answer (>1 correct), half single-answer (1 correct)
+    const multiPool = [...mustMulti, ...freshMulti];
+    const singlePool = [...mustSingle, ...freshSingle];
+    const wantMulti = Math.floor(s.count / 2);
+    const wantSingle = s.count - wantMulti;
+
+    const pickedMulti = multiPool.slice(0, wantMulti);
+    const pickedSingle = singlePool.slice(0, wantSingle);
+    const picked = [...pickedMulti, ...pickedSingle];
+
+    // If one type ran short, top up from the remaining unused questions of the other type
+    if (picked.length < s.count) {
+      const usedKeys = new Set(picked.map(qkey));
+      const leftovers = [...multiPool.slice(pickedMulti.length), ...singlePool.slice(pickedSingle.length)].filter(q => !usedKeys.has(qkey(q)));
+      picked.push(...leftovers.slice(0, s.count - picked.length));
+    }
     if (!picked.length) fail('You have already mastered all questions in the selected bank(s).');
     if (s.shuffleQ) shuffle(picked); else picked.sort((x, y) => source.indexOf(x) - source.indexOf(y));
     const paper = picked.map(q => {
