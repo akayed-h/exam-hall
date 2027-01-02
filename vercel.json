@@ -1,5 +1,16 @@
 {
+  "headers": [
+    {
+      "source": "/.well-known/assetlinks.json",
+      "headers": [
+        { "key": "Content-Type", "value": "application/json" }
+      ]
+    }
+  ],
   "rewrites": [
-    { "source": "/((?!api/).*)", "destination": "/index.html" }
+    {
+      "source": "/((?!api/|\\.well-known/|manifest\\.json|.*\\.(?:png|jpg|jpeg|svg|webp|ico|js|css|json)$).*)",
+      "destination": "/index.html"
+    }
   ]
 }
